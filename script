@@ -1,0 +1,511 @@
+--[[
+    c00ladm1n v4.0 by miguelhj2016
+    Layout: Botões em 2 colunas, espaçamento reduzido
+    Funcionalidades: Fly, Speed, Noclip, Inf Jumps, ESP, Aimbot, God Mode, Fling,
+    Invisivel, Punch, Spin, Bang, Reset, Teleporte, Rejoin, Overground (Tecla V),
+    Auto Click, Fake Lag
+    Tecla G: Abrir/Fechar GUI | Tecla V: Overground (speed 167, cooldown 1.5s)
+]]
+
+print("hacker entrou cuidado 😈")
+
+local player = game.Players.LocalPlayer
+local userInput = game:GetService("UserInputService")
+local runService = game:GetService("RunService")
+local players = game:GetService("Players")
+local mouse = player:GetMouse()
+local teleportService = game:GetService("TeleportService")
+local virtualUser = game:GetService("VirtualUser")
+
+repeat wait() until player.Character and player.Character:FindFirstChild("Humanoid")
+wait(0.5)
+
+-- Estados
+local flyEnabled = false
+local noclipEnabled = false
+local infiniteJumpsEnabled = false
+local espEnabled = false
+local aimbotEnabled = false
+local godModeEnabled = false
+local flingEnabled = false
+local invisibleEnabled = false
+local punchEnabled = false
+local speedActive = false
+local spinEnabled = false
+local bangEnabled = false
+local autoClickEnabled = false
+local fakeLagEnabled = false
+
+-- Parâmetros
+local flyPower = 50
+local speedValue = 50
+local defaultWalkSpeed = 16
+local aimbotTargetName = nil
+local flingForce = 5000
+local punchTargetName = ""
+local spinSpeed = 360
+local bangTargetName = ""
+local bangOffset = CFrame.new(0, 0, 2)
+
+-- Overground (tecla V) - modificado
+local overgroundCooldown = false
+local overgroundCooldownTime = 1.5  -- 1.5 segundos
+local overgroundSpeed = 167
+
+-- Auto Click
+local autoClickConnection = nil
+local autoClickInterval = 0.1
+
+-- Fake Lag
+local fakeLagConnection = nil
+local originalWalkSpeed = nil
+
+-- Rejoin
+local function rejoin()
+    teleportService:Teleport(game.PlaceId, player)
+end
+
+-- Overground
+local function activateOverground()
+    if overgroundCooldown then return warn("Overground em cooldown! Aguarde " .. overgroundCooldownTime .. "s") end
+    local char = player.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChild("Humanoid")
+    if not hrp or not hum then return end
+    local originalSpeed = hum.WalkSpeed
+    hum.WalkSpeed = overgroundSpeed
+    local dir = workspace.CurrentCamera.CFrame.LookVector
+    local bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(1e6,1e6,1e6)
+    bv.Velocity = Vector3.new(dir.X,0,dir.Z).Unit * overgroundSpeed
+    bv.Parent = hrp
+    game:GetService("Debris"):AddItem(bv, 0.5)
+    task.wait(0.5)
+    if hum and hum.Parent then hum.WalkSpeed = originalSpeed end
+    overgroundCooldown = true
+    task.wait(overgroundCooldownTime)
+    overgroundCooldown = false
+    print("Overground pronto")
+end
+
+-- Auto Click
+local function startAutoClick()
+    if autoClickConnection then autoClickConnection:Disconnect() end
+    autoClickConnection = runService.RenderStepped:Connect(function()
+        if autoClickEnabled then
+            -- Simula clique do mouse/toque
+            if userInput.TouchEnabled then
+                -- Mobile: simula toque no centro da tela
+                local viewportSize = workspace.CurrentCamera.ViewportSize
+                virtualUser:ClickButton1(Vector2.new(viewportSize.X/2, viewportSize.Y/2))
+            else
+                -- PC: clica onde o mouse está
+                mouse.Button1Click()
+            end
+            task.wait(autoClickInterval)
+        end
+    end)
+end
+local function stopAutoClick()
+    if autoClickConnection then autoClickConnection:Disconnect() end
+    autoClickConnection = nil
+end
+
+-- Fake Lag
+local function updateFakeLag()
+    local char = getChar()
+    local hum = char:FindFirstChild("Humanoid")
+    if not hum then return end
+    if fakeLagEnabled then
+        -- Salva velocidade original se ainda não salvou
+        if originalWalkSpeed == nil then originalWalkSpeed = hum.WalkSpeed end
+        -- Força animação de caminhada sem movimento
+        hum.WalkSpeed = 0.01
+        if fakeLagConnection then fakeLagConnection:Disconnect() end
+        fakeLagConnection = runService.RenderStepped:Connect(function()
+            if fakeLagEnabled and hum and hum.Parent then
+                -- Força o estado de caminhada
+                if hum.MoveDirection.Magnitude > 0 then
+                    hum:ChangeState(Enum.HumanoidStateType.Running)
+                end
+            end
+        end)
+    else
+        if fakeLagConnection then fakeLagConnection:Disconnect() end
+        if originalWalkSpeed then
+            hum.WalkSpeed = originalWalkSpeed
+            originalWalkSpeed = nil
+        end
+    end
+end
+
+-- Funções auxiliares (mesmas da versão estável)
+local function getChar() return player.Character or player.CharacterAdded:Wait() end
+
+-- FLY
+local flyConn = nil
+local function updateFly()
+    local char = getChar()
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChild("Humanoid")
+    if not hrp or not hum then return end
+    if flyEnabled then
+        hum.PlatformStand = true
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(1e5,1e5,1e5)
+        bv.Parent = hrp
+        local bg = Instance.new("BodyGyro")
+        bg.MaxTorque = Vector3.new(1e5,1e5,1e5)
+        bg.Parent = hrp
+        if flyConn then flyConn:Disconnect() end
+        flyConn = runService.RenderStepped:Connect(function()
+            if not flyEnabled or not hrp.Parent then bv:Destroy() bg:Destroy() flyConn:Disconnect() return end
+            local dir = Vector3.new()
+            if userInput:IsKeyDown(Enum.KeyCode.W) then dir = dir + Vector3.new(0,0,1) end
+            if userInput:IsKeyDown(Enum.KeyCode.S) then dir = dir + Vector3.new(0,0,-1) end
+            if userInput:IsKeyDown(Enum.KeyCode.A) then dir = dir + Vector3.new(-1,0,0) end
+            if userInput:IsKeyDown(Enum.KeyCode.D) then dir = dir + Vector3.new(1,0,0) end
+            if userInput:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+            if userInput:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir + Vector3.new(0,-1,0) end
+            local cam = workspace.CurrentCamera
+            local vel = (cam.CFrame.LookVector * dir.Z + cam.CFrame.RightVector * dir.X + Vector3.new(0, dir.Y, 0)) * flyPower
+            bv.Velocity = vel
+            bg.CFrame = cam.CFrame
+        end)
+    else
+        if flyConn then flyConn:Disconnect() end
+        local hum = getChar():FindFirstChild("Humanoid")
+        if hum then hum.PlatformStand = false end
+        local hrp = getChar():FindFirstChild("HumanoidRootPart")
+        if hrp then for _, v in pairs(hrp:GetChildren()) do if v:IsA("BodyVelocity") or v:IsA("BodyGyro") then v:Destroy() end end end
+    end
+end
+
+-- SPEED
+local function applySpeed() local hum = getChar():FindFirstChild("Humanoid") if hum then hum.WalkSpeed = speedValue end end
+local function resetSpeed() local hum = getChar():FindFirstChild("Humanoid") if hum and hum.WalkSpeed == speedValue then hum.WalkSpeed = defaultWalkSpeed end end
+local function toggleSpeed() if speedActive then resetSpeed() else applySpeed() end speedActive = not speedActive return speedActive end
+
+-- NOCLIP
+local noclipConn = nil
+local function updateNoclip()
+    if noclipEnabled then
+        if noclipConn then noclipConn:Disconnect() end
+        noclipConn = runService.RenderStepped:Connect(function()
+            for _, p in pairs(getChar():GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end
+        end)
+    else
+        if noclipConn then noclipConn:Disconnect() end
+        for _, p in pairs(getChar():GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = true end end
+    end
+end
+
+-- INFINITE JUMPS
+local infiniteJumpConn = nil
+local function onJump()
+    if infiniteJumpsEnabled then
+        local hum = getChar():FindFirstChild("Humanoid")
+        if hum and hum:GetState() ~= Enum.HumanoidStateType.Jumping then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end
+local function setupInfJumps()
+    if infiniteJumpConn then infiniteJumpConn:Disconnect() end
+    if infiniteJumpsEnabled then infiniteJumpConn = userInput.JumpRequest:Connect(onJump) end
+end
+
+-- ESP
+local espHighlights = {}
+local function updateESP()
+    if espEnabled then
+        for _, hl in pairs(espHighlights) do hl:Destroy() end
+        espHighlights = {}
+        local function addHighlight(p)
+            if p == player then return end
+            local char = p.Character
+            if char then
+                local h = Instance.new("Highlight")
+                h.FillColor = Color3.fromRGB(255,0,0)
+                h.OutlineColor = Color3.fromRGB(255,0,0)
+                h.FillTransparency = 0.6
+                h.Parent = char
+                espHighlights[p] = h
+            end
+        end
+        for _, p in pairs(players:GetPlayers()) do addHighlight(p) end
+        players.PlayerAdded:Connect(addHighlight)
+        players.PlayerRemoving:Connect(function(p) if espHighlights[p] then espHighlights[p]:Destroy() espHighlights[p]=nil end end)
+        for _, p in pairs(players:GetPlayers()) do p.CharacterAdded:Connect(function() addHighlight(p) end) end
+    else
+        for _, hl in pairs(espHighlights) do hl:Destroy() end
+        espHighlights = {}
+    end
+end
+
+-- AIMBOT
+local aimbotConn = nil
+local function getClosest()
+    local root = getChar():FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local closest, bestDist = nil, 500
+    for _, p in pairs(players:GetPlayers()) do
+        if p ~= player then
+            local head = p.Character and p.Character:FindFirstChild("Head")
+            if head then
+                local d = (head.Position - root.Position).Magnitude
+                if d < bestDist then bestDist = d; closest = p end
+            end
+        end
+    end
+    return closest
+end
+local function getAimbotTarget()
+    if aimbotTargetName and aimbotTargetName ~= "" then
+        for _, p in pairs(players:GetPlayers()) do if p ~= player and p.Name:lower() == aimbotTargetName:lower() then return p.Character end end
+        return nil
+    else
+        local p = getClosest()
+        return p and p.Character
+    end
+end
+local function updateAimbot()
+    if aimbotEnabled then
+        if aimbotConn then aimbotConn:Disconnect() end
+        aimbotConn = runService.RenderStepped:Connect(function()
+            local target = getAimbotTarget()
+            if target and target:FindFirstChild("Head") then
+                local cam = workspace.CurrentCamera
+                cam.CFrame = CFrame.new(cam.CFrame.Position, target.Head.Position)
+            end
+        end)
+    else
+        if aimbotConn then aimbotConn:Disconnect() end
+    end
+end
+
+-- GOD MODE
+local godModeConn = nil
+local function updateGodMode()
+    local hum = getChar():FindFirstChild("Humanoid")
+    if not hum then return end
+    if godModeEnabled then
+        hum.MaxHealth = 9e9
+        hum.Health = 9e9
+        if godModeConn then godModeConn:Disconnect() end
+        godModeConn = hum.HealthChanged:Connect(function() if godModeEnabled and hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end end)
+    else
+        if godModeConn then godModeConn:Disconnect() end
+        hum.MaxHealth = 100
+        if hum.Health > 100 then hum.Health = 100 end
+    end
+end
+
+-- FLING
+local flingConn = nil
+local function flingPlayer(targetChar)
+    local hrp = targetChar:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(1e6,1e6,1e6)
+        bv.Velocity = Vector3.new(math.random(-1,1), math.random(0,2), math.random(-1,1)).Unit * flingForce
+        bv.Parent = hrp
+        game:GetService("Debris"):AddItem(bv, 0.5)
+        local hum = targetChar:FindFirstChild("Humanoid")
+        if hum then hum:TakeDamage(20) end
+    end
+end
+local function updateFling()
+    if flingEnabled then
+        if flingConn then flingConn:Disconnect() end
+        flingConn = runService.RenderStepped:Connect(function()
+            local char = getChar()
+            for _, p in pairs(players:GetPlayers()) do
+                if p ~= player then
+                    local other = p.Character
+                    if other then
+                        for _, part in pairs(char:GetDescendants()) do
+                            if part:IsA("BasePart") and part.CanCollide then
+                                for _, op in pairs(other:GetDescendants()) do
+                                    if op:IsA("BasePart") and op.CanCollide and (part.Position - op.Position).Magnitude < 4 then
+                                        flingPlayer(other)
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    else
+        if flingConn then flingConn:Disconnect() end
+    end
+end
+
+-- INVISIBILIDADE
+local function setInvisible(state)
+    local char = getChar()
+    for _, v in pairs(char:GetDescendants()) do
+        if v:IsA("BasePart") or v:IsA("Decal") or v:IsA("Texture") then v.Transparency = state and 1 or 0 end
+    end
+    for _, acc in pairs(char:GetChildren()) do
+        if acc:IsA("Accessory") and acc:FindFirstChild("Handle") then acc.Handle.Transparency = state and 1 or 0 end
+    end
+end
+local function toggleInvisible() invisibleEnabled = not invisibleEnabled setInvisible(invisibleEnabled) return invisibleEnabled end
+
+-- SPIN
+local spinGyro = nil
+local spinConn = nil
+local function updateSpin()
+    if spinEnabled then
+        if spinConn then spinConn:Disconnect() end
+        spinConn = runService.RenderStepped:Connect(function()
+            local char = getChar()
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                if not spinGyro or spinGyro.Parent ~= hrp then
+                    if spinGyro then spinGyro:Destroy() end
+                    spinGyro = Instance.new("BodyGyro")
+                    spinGyro.MaxTorque = Vector3.new(1e6,1e6,1e6)
+                    spinGyro.Parent = hrp
+                end
+                spinGyro.CFrame = CFrame.Angles(0, tick() * math.rad(spinSpeed), 0)
+            end
+        end)
+    else
+        if spinConn then spinConn:Disconnect() end
+        if spinGyro then spinGyro:Destroy() end
+    end
+end
+
+-- BANG
+local bangConnection = nil
+local function getBangTargetChar()
+    if bangTargetName == "" then return nil end
+    for _, p in pairs(players:GetPlayers()) do if p ~= player and p.Name:lower() == bangTargetName:lower() then return p.Character end end
+    return nil
+end
+local function updateBang()
+    if bangEnabled then
+        if bangConnection then bangConnection:Disconnect() end
+        bangConnection = runService.RenderStepped:Connect(function()
+            local targetChar = getBangTargetChar()
+            if not targetChar then return end
+            local targetHrp = targetChar:FindFirstChild("HumanoidRootPart")
+            if not targetHrp then return end
+            local myChar = getChar()
+            local myHrp = myChar:FindFirstChild("HumanoidRootPart")
+            if myHrp then
+                myHrp.CFrame = targetHrp.CFrame * bangOffset
+                for _, part in pairs(myChar:GetDescendants()) do if part:IsA("BasePart") then part.CanCollide = false end end
+            end
+        end)
+    else
+        if bangConnection then bangConnection:Disconnect() end
+        local myChar = getChar()
+        for _, part in pairs(myChar:GetDescendants()) do if part:IsA("BasePart") then part.CanCollide = true end end
+    end
+end
+
+-- PUNCH
+local punchOriginalCFrame = nil
+local punchConn = nil
+local function getPunchTarget()
+    if punchTargetName == "" then return nil end
+    for _, p in pairs(players:GetPlayers()) do if p ~= player and p.Name:lower() == punchTargetName:lower() then return p.Character end end
+    return nil
+end
+local function stopPunch()
+    if punchConn then punchConn:Disconnect() end
+    if punchOriginalCFrame then
+        local hrp = getChar():FindFirstChild("HumanoidRootPart")
+        if hrp then hrp.CFrame = punchOriginalCFrame end
+        punchOriginalCFrame = nil
+    end
+    local hum = getChar():FindFirstChild("Humanoid")
+    if hum then hum.WalkSpeed = speedActive and speedValue or defaultWalkSpeed end
+end
+local function startPunch()
+    stopPunch()
+    local char = getChar()
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    punchOriginalCFrame = hrp.CFrame
+    local target = getPunchTarget()
+    if target and target:FindFirstChild("HumanoidRootPart") then hrp.CFrame = target.HumanoidRootPart.CFrame * CFrame.new(0,0,3) end
+    punchConn = runService.RenderStepped:Connect(function()
+        if not punchEnabled then stopPunch(); return end
+        local char = getChar()
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChild("Humanoid")
+        if not hrp or not hum then return end
+        local target = getPunchTarget()
+        if not target then return end
+        local targetHrp = target:FindFirstChild("HumanoidRootPart")
+        if not targetHrp then return end
+        hum:MoveTo(targetHrp.Position)
+        hum.AutoRotate = false
+        hrp.CFrame = CFrame.new(hrp.Position, targetHrp.Position) * CFrame.Angles(0, tick()*15, 0)
+        if (hrp.Position - targetHrp.Position).Magnitude < 5 then
+            local bv = Instance.new("BodyVelocity")
+            bv.MaxForce = Vector3.new(1e6,1e6,1e6)
+            bv.Velocity = (targetHrp.Position - hrp.Position).Unit * 8000 + Vector3.new(0,50,0)
+            bv.Parent = targetHrp
+            game:GetService("Debris"):AddItem(bv, 0.3)
+            local humTarget = target:FindFirstChild("Humanoid")
+            if humTarget then humTarget:TakeDamage(10) end
+        end
+    end)
+end
+local function togglePunch()
+    if punchEnabled then punchEnabled = false stopPunch()
+    else if punchTargetName ~= "" then punchEnabled = true startPunch() else warn("Digite um nome na aba Punch primeiro") return false end end
+    return punchEnabled
+end
+
+-- RESET
+local function resetPlayer() player.Character = nil player:LoadCharacter() end
+
+-- TELEPORTE CLICK
+local teleportClickEnabled = false
+local function teleportToPosition(pos)
+    local hrp = getChar():FindFirstChild("HumanoidRootPart")
+    if hrp then hrp.CFrame = CFrame.new(pos.X, pos.Y+2, pos.Z) end
+end
+mouse.Button1Down:Connect(function() if teleportClickEnabled then local hit = mouse.Hit.p if hit then teleportToPosition(hit) end end end)
+
+-- ==================== GUI (tamanho normal, botões compactos) ====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "c00ladm1nGUI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local toggleBtn = Instance.new("ImageButton")
+toggleBtn.Size = UDim2.new(0,40,0,40)
+toggleBtn.Position = UDim2.new(0,10,0,100)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(180,0,0)
+toggleBtn.BackgroundTransparency = 0.2
+toggleBtn.Image = "rbxassetid://6023426923"
+toggleBtn.Parent = screenGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0,480,0,620)  -- um pouco mais alto para os novos botões
+mainFrame.Position = UDim2.new(0.5,-240,0.5,-310)
+mainFrame.BackgroundColor3 = Color3.fromRGB(80,20,20)
+mainFrame.BackgroundTransparency = 0.15
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = true
+mainFrame.Parent = screenGui
+Instance.new("UICorner").Parent = mainFrame
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1,0,0,32)
+titleBar.BackgroundColor3 = Color3.fromRGB(150,30,30)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+Instance.new("UICorner").Parent = titleBar
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1,-40,1,0)
+titleText.Position = UDim2.new(0,10,0,0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "c00ladm1n v
